@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SyncBoard P2P — Collaborative Study Room</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+  <header>
+    <h1>SyncBoard <span class="badge">P2P WebRTC</span></h1>
+    <div class="connection-bar">
+      <span>Your ID: <strong id="my-id">Generating...</strong></span>
+      <button id="copy-btn">Copy ID</button>
+      <input type="text" id="peer-id-input" placeholder="Enter Peer ID to join..." />
+      <button id="connect-btn">Connect</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="board-section">
+      <div class="toolbar">
+        <label>Color: <input type="color" id="color-picker" value="#38bdf8" /></label>
+        <label>Size: <input type="range" id="brush-size" min="2" max="15" value="4" /></label>
+        <button id="clear-btn">Clear Board</button>
+        <span id="status-text" class="status">Status: Waiting for peers...</span>
+      </div>
+      <canvas id="whiteboard" width="750" height="480"></canvas>
+    </section>
+
+    <section class="chat-section">
+      <div class="chat-header">Live Study Chat</div>
+      <div id="chat-box" class="chat-box"></div>
+      <div class="chat-inputs">
+        <input type="text" id="username-input" placeholder="Your Name" value="Student" maxlength="20" />
+        <input type="text" id="msg-input" placeholder="Type a note..." maxlength="500" />
+        <button id="send-btn">Send</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
