@@ -170,7 +170,7 @@ Screenshots taken on the live link:
 |---|---|---|
 | Yuvraj Dhiman (590025374) | UI and styling | Responsive layout (tabs on phones), light/dark theme toggle, status indicator, avatar stack of who is online, chat bubbles with unread badge, one-click invite link, file cards with type icons and progress bars. |
 | Pankaj Singh (590028972) | Shared notes | Notes pad synced between peers, Lamport-clock last-writer-wins with slot ID tie-break, caret preservation when remote text arrives, "last edit by" indicator, notes sent to newcomers on join. |
-| Arnav Verma (590027671) | File transfer | File metadata broadcast, 16 KB chunked transfer on request, back-pressure on the data channel, progress bars, streaming to disk for large files (Chrome/Edge), 100 MB cap, owner-only chunk validation. |
+| Arnav Verma (590027671) | File transfer | File metadata broadcast, 16 KB chunked transfer on request, back-pressure on the data channel, progress bars, streaming to disk for large files (Chrome/Edge). |
 | Vipransh Sharma (590022121) | P2P mesh | Serverless room discovery by slot claiming on the PeerJS broker, full-mesh dialling, STUN plus TURN setup, duplicate-connection tie-break, `hello` state sync for late joiners, join/leave presence, password-derived room IDs, 20-second "nobody connected" hint. See "P2P mesh" above. |
 
 Every member has commits in the Git history of this repository.
