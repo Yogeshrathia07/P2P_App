@@ -424,8 +424,6 @@ npm run build
 ## Team Contributions & Work Allocation
 
 | Student Name | SAP ID | Role & Primary Contributions |
-| :--- | :--- | :--- |
-| *[Member 1 Placeholder]* | *[SAP ID 1]* | WebRTC Core Engine (`peerConnection.js`, `dataChannel.js`, `signaling.js`, STUN/TURN configuration) |
-| *[Member 2 Placeholder]* | *[SAP ID 2]* | Distributed Systems Logic (Lamport Logical Clocks, Deduplication, History Sync, IndexedDB) |
-| *[Member 3 Placeholder]* | *[SAP ID 3]* | Collaboration Tools (Collaborative Whiteboard Engine, Chunked File Transfer with Backpressure) |
-| *[Member 4 Placeholder]* | *[SAP ID 4]* | Frontend & UI/UX (React 18 Components, Tailwind CSS, QR Scanner, GitHub Pages CI/CD) |
+|---|---|---|
+| **Atrey Shukla** | **590022478** | Frontend Development & UI/UX — React components, application pages, study room interface, navigation, QR interface, Tailwind CSS styling, and frontend integration. |
+| **Vedanjali Sahi** | **590025094** | P2P & Distributed Systems — WebRTC peer communication, signaling, data channels, real-time messaging, message synchronization, file transfer, IndexedDB/storage, whiteboard synchronization, and P2P testing. |
