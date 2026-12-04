@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title> SyncPulse P2P | Decentralised Study Room</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+      <div class="brand">
+      <span> SyncPulse P2P</span>
+      <span class="badge">Zero-Server WebRTC</span>
+    </div>
+    <div class="toolbar" id="roomControls" style="display:none;">
+      <span class="status-pill">
+        <span class="dot" id="connDot"></span>
+        <span id="roomLabel"></span>
+      </span>
+      <button type="button" class="secondary" id="copyLinkBtn">Copy Invite Link</button>
+      <button type="button" class="danger" id="leaveBtn">Leave</button>
+    </div>
+  </header>
+  <section id="lobby">
+    <h2>Join a P2P Study Room</h2>
+    <p>Flashcards and messages sync directly between browsers via WebRTC and persist offline in IndexedDB.</p>
+
+    <div class="field">
+      <label for="displayName">Your Display Name</label>
+      <input id="displayName" type="text" maxlength="24" placeholder="e.g., Avni" />
+    </div>
+
+    <div class="field">
+      <label for="roomInput">Secret Room Code</label>
+      <div class="row">
+        <input id="roomInput" type="text" maxlength="40" placeholder="e.g., cs-algo-x8k2" />
+        <button type="button" class="secondary" id="genRoomBtn" title="Generate hard-to-guess room">Random</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="roomPass">Room Encryption Password (Optional)</label>
+      <input id="roomPass" type="password" maxlength="40" placeholder="Encrypts WebRTC signaling notes" />
+    </div>
+
+    <button type="button" id="joinBtn" class="full-btn">Connect Peer-to-Peer</button>
+  </section>
+  <main id="workspace">
+   
+    <section class="panel">
+      <div class="panel-header">
+        <h3>Shared Revision Deck (<span id="cardCount">0</span>)</h3>
+        <span class="hint">Click any card to flip</span>
+      </div>
+
+      <form class="card-form" id="cardForm">
+        <input id="cardQ" type="text" maxlength="200" placeholder="Question / Concept (e.g., What is a Lamport Clock?)" required />
+        <div class="row">
+          <input id="cardA" type="text" maxlength="400" placeholder="Answer / Explanation..." required />
+          <button type="submit" class="nowrap-btn">+ Add Card</button>
+        </div>
+      </form>
+
+      <div class="cards-grid" id="cardsGrid"></div>
+    </section>
+    <section class="panel">
+      <div class="panel-header">
+        <h3>Live Peer Chat</h3>
+        <span class="hint">Lamport Ordered</span>
+      </div>
+
+      <div class="peer-bar" id="peerBar">
+        <span>Online:</span>
+        <span class="peer-chip" id="selfChip">You</span>
+      </div>
+
+      <div class="messages" id="messages"></div>
+
+      <form class="chat-input" id="chatForm">
+        <input id="chatInput" type="text" maxlength="500" placeholder="Ask a doubt or share a note..." autocomplete="off" />
+        <button type="submit">Send</button>
+      </form>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
