@@ -1,72 +1,62 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>P2P Class Chat</title>
-  <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css">
-  <script src="app.js" defer></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b1220" />
+  <meta name="description" content="PeerStudy is a decentralised peer-to-peer study room for direct messaging and file sharing." />
+  <title>PeerStudy — P2P Study Room</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-
-<!-- Join screen -->
-<div id="joinView">
-  <div class="topbar">
-    <span class="brand">P2P Class Chat</span>
-  </div>
-
-  <main class="join">
-    <h1>Join a room</h1>
-    <p class="lead">Anyone who enters the same room name can chat with you. Messages go straight between browsers and aren't saved anywhere.</p>
-
-    <form id="joinForm" novalidate>
-      <label for="nameInput">Your name</label>
-      <input id="nameInput" maxlength="30" autocomplete="nickname" placeholder="e.g. Yogesh">
-
-      <label for="roomInput">Room name</label>
-      <input id="roomInput" maxlength="60" autocomplete="off" spellcheck="false" placeholder="e.g. frontend">
-
-      <label for="passInput">Password <span class="optional">(optional)</span></label>
-      <input id="passInput" type="password" autocomplete="off">
-      <p class="hint">If you set one, everyone in the room has to type the same password.</p>
-
-      <button type="submit" class="primary" id="joinBtn">Join room</button>
-      <p class="error" id="joinError" role="alert"></p>
-    </form>
-
-    <p class="footnote">Trying it on your own? Open this page in two tabs and join the same room.</p>
-  </main>
-</div>
-
-<!-- Chat screen -->
-<div id="chatView" hidden>
-  <aside class="sidebar">
-    <div class="brand-bar">
-      <span class="brand">P2P Class Chat</span>
-    </div>
-    <h2>Online <span id="peopleCount">1</span></h2>
-    <ul id="peopleList"></ul>
-  </aside>
-
-  <section class="main">
-    <header>
-      <div class="room-info">
-        <strong id="roomTitle"></strong>
-        <span id="status"></span>
-      </div>
-      <button type="button" id="copyLinkBtn">Invite link</button>
-      <button type="button" id="leaveBtn">Leave</button>
+  <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="#"><span class="brand-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12a4 4 0 0 1 4-4h2M16 12a4 4 0 0 1-4 4h-2M9 9l-2 3 2 3m6-6 2 3-2 3"/></svg></span><span>peer<span class="brand-accent">study</span></span></a>
+      <div class="top-actions"><span class="privacy-pill"><i></i> No central chat server</span><span class="avatar" id="avatar">Y</span></div>
     </header>
 
-    <div id="messages" role="log" aria-live="polite"></div>
+    <section class="intro">
+      <div class="eyebrow"><span class="eyebrow-line"></span> YOUR SPACE. YOUR CONNECTION.</div>
+      <h1>Study together,<br><span>directly.</span></h1>
+      <p class="intro-copy">A private study room powered by peer-to-peer technology. Connect with a classmate and share ideas or files without routing your conversations through a central server.</p>
+    </section>
 
-    <form id="sendForm" class="composer">
-      <input id="msgInput" maxlength="2000" autocomplete="off" placeholder="Write a message" aria-label="Message">
-      <button type="submit" class="primary">Send</button>
-    </form>
-  </section>
-</div>
+    <section class="workspace">
+      <aside class="sidebar panel">
+        <div class="section-heading"><div><span class="section-kicker">GET STARTED</span><h2>Your profile</h2></div><span class="step-number">01</span></div>
+        <label class="field-label" for="username">DISPLAY NAME</label>
+        <input id="username" class="text-input" maxlength="24" value="Student" placeholder="Your name" />
+        <div class="divider"></div>
+        <div class="section-heading"><div><span class="section-kicker">CONNECT DEVICES</span><h2>Make a connection</h2></div><span class="step-number">02</span></div>
+        <p class="muted small">Choose who starts. Exchange the connection code with your classmate using any method you prefer.</p>
+        <div class="connect-buttons"><button class="button button-primary" id="createOffer"><span>↗</span> Create room</button><button class="button button-secondary" id="prepareAnswer"><span>＋</span> Join a room</button></div>
+        <div class="signal-box" id="signalBox">
+          <div class="signal-title"><span class="signal-dot"></span><span id="signalTitle">Connection setup</span></div>
+          <p class="muted tiny" id="signalHelp">Create a room or join one to generate your connection code.</p>
+          <label class="field-label" for="signalInput">CONNECTION CODE</label>
+          <textarea id="signalInput" class="code-input" rows="5" placeholder="Your code will appear here, or paste your classmate's code…" spellcheck="false"></textarea>
+          <div class="signal-actions"><button class="button button-secondary button-small" id="copySignal" disabled>Copy code</button><button class="button button-primary button-small" id="applySignal" disabled>Continue</button></div>
+          <div class="signal-status" id="signalStatus" aria-live="polite"></div>
+        </div>
+        <div class="howto"><span class="howto-icon">ⓘ</span><p><strong>How connection works</strong><br>One person creates a room and shares their offer code. The other joins using that code and returns an answer code. Paste the answer back to connect.</p></div>
+        <div class="connection-card"><span class="connection-icon">⌁</span><div><strong id="connectionLabel">Not connected</strong><span id="connectionSub">Waiting for another device</span></div><span class="connection-indicator" id="connectionIndicator"></span></div>
+      </aside>
 
+      <section class="chat-panel panel">
+        <div class="chat-header"><div><span class="section-kicker">SHARED STUDY ROOM</span><h2>Conversation <span class="live-badge" id="liveBadge">OFFLINE</span></h2></div><button class="icon-button" id="clearChat" title="Clear local chat history" aria-label="Clear chat history">⌫</button></div>
+        <div class="chat-notice"><span>✦</span><span>Messages are exchanged directly between connected devices.</span></div>
+        <div class="messages" id="messages" aria-live="polite"><div class="empty-state" id="emptyState"><div class="empty-art"><span>✧</span><span>↗</span><span>✦</span></div><h3>Your study room is ready</h3><p>Connect another device to start a conversation. Your messages will appear here.</p></div></div>
+        <div class="file-preview" id="filePreview" hidden></div>
+        <form class="composer" id="messageForm"><label class="attach-button" for="fileInput" title="Attach a file">＋</label><input type="file" id="fileInput" hidden /><input id="messageInput" class="message-input" maxlength="2000" placeholder="Connect to a peer to send a message…" autocomplete="off" disabled /><button class="send-button" type="submit" id="sendButton" disabled aria-label="Send message">➤</button></form>
+        <div class="composer-foot"><span>ENTER TO SEND</span><span>PEER-TO-PEER ENCRYPTED TRANSPORT <b>•</b> WEBRTC</span></div>
+      </section>
+    </section>
+    <footer><span>PEERSTUDY <b>·</b> DECENTRALISED BY DESIGN</span><span>Built with WebRTC DataChannels</span></footer>
+  </main>
+  <script src="app.js"></script>
 </body>
 </html>
