@@ -1,7 +1,4 @@
-# CampusRoom: peer-to-peer study chat
 
-**Live link:** https://<username>.github.io/P2P_App/submissions/<group-name>/
-**Screenshots:** (add 2-3 images here, e.g. `![chat](shot1.png)`)
 
 ## Members and contribution
 | Name | SAP ID | What they did |
