@@ -1,428 +1,164 @@
-// P2P Class Chat
-//
-// There is no backend. When you join a room, the page posts a note on
-// public Nostr relays so browsers in the same room can find each other
-// and swap connection details. After that, every message goes straight
-// from browser to browser over WebRTC. Trystero does the WebRTC work.
+/* CampusRoom: serverless P2P chat + file sharing over WebRTC (PeerJS).
+   PeerJS cloud is used ONLY for the first handshake; all messages travel peer-to-peer. */
+const $ = s => document.querySelector(s);
+const ICE = { iceServers: [                       // Problem 5: many routes so strict Wi-Fi can still connect
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:global.stun.twilio.com:3478' },
+  { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turns:openrelay.metered.ca:443?transport=tcp'],
+    username: 'openrelayproject', credential: 'openrelayproject' }] };
+const PREFIX = 'campusroom-', CHUNK = 16 * 1024, MAX_FILE = 20 * 1024 * 1024;
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } },
+                set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} } };
 
-// Only browsers using the same APP_ID can ever see each other.
-const APP_ID = 'p2p-class-chat-yrathia-v2';
+const me = { uid: store.get('cr:uid', null) || uid(), name: '' };
+store.set('cr:uid', me.uid);
+let room = '', peer = null, conns = new Map(), msgs = [], seen = new Set(), clock = 0;
+const files = {}, incoming = {};
 
-// Trystero is loaded with import() rather than <script type="module">
-// so the page still works when index.html is opened straight from disk
-// (Chrome refuses to load module files over file://).
-const TRYSTERO_URL = 'https://cdn.jsdelivr.net/npm/trystero@0.26.0/+esm';
-
-// Two people on different networks (mobile data, college Wi-Fi, ...)
-// often can't connect directly. A TURN server relays traffic for just
-// those pairs, still end-to-end encrypted. Cloudflare and Metered both
-// have free tiers. Add yours here, for example:
-//   { urls: 'turn:turn.example.com:3478', username: 'user', credential: 'pass' }
-const TURN_SERVERS = [];
-
-const HISTORY_LIMIT = 100;            // recent messages handed to people who join late
-const MAX_ITEMS = 500;                // how many rows we keep on screen
-const GROUP_WINDOW = 5 * 60 * 1000;   // stack messages from one person within 5 minutes
-
-const AVATAR_COLORS = ['#b5523b', '#3b7ea1', '#5a8f3d', '#8a5aa8', '#a8741a', '#2f8f83', '#a34d73', '#4f63b8'];
-const timeFormat = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' });
-
-
-// ---------- Page elements ----------
-
-const $ = id => document.getElementById(id);
-const joinView = $('joinView'), chatView = $('chatView');
-const joinForm = $('joinForm'), joinBtn = $('joinBtn'), joinError = $('joinError');
-const nameInput = $('nameInput'), roomInput = $('roomInput'), passInput = $('passInput');
-const messagesBox = $('messages'), peopleList = $('peopleList'), peopleCount = $('peopleCount');
-const statusText = $('status'), sendForm = $('sendForm'), msgInput = $('msgInput');
-
-
-// ---------- State ----------
-
-let trystero = null;       // the library, once loaded
-let room = null;
-let roomName = '';
-let myName = '';
-let joinedAt = 0;
-let usingPassword = false;
-let helloAction, chatAction, backlogAction;
-
-const peers = {};          // peerId -> name (null until they tell us)
-const items = [];          // messages and notices, in display order
-const seenIds = new Set(); // so the same message never shows up twice
-const reportedErrors = new Set();
-let sentCount = 0;
-let warnedAlone = false;
-
-
-// ---------- Load the library ----------
-
-const trysteroReady = import(TRYSTERO_URL)
-  .then(lib => { trystero = lib; })
-  .catch(err => {
-    console.error(err);
-    joinError.textContent = "Couldn't load the chat library. Check your internet connection and reload the page.";
-    joinBtn.disabled = true;
-  });
-
-
-// ---------- Join screen ----------
-
-// Invite links look like ?room=frontend
-roomInput.value = new URLSearchParams(location.search).get('room') || '';
-nameInput.value = load('chat-name');
-if (!nameInput.value) nameInput.focus();
-else if (!roomInput.value) roomInput.focus();
-
-joinForm.addEventListener('submit', async event => {
-  event.preventDefault();
-  myName = nameInput.value.trim();
-  roomName = roomInput.value.trim();
-  if (!myName) return showJoinError('Enter your name.', nameInput);
-  if (!roomName) return showJoinError('Enter a room name.', roomInput);
-
-  joinBtn.disabled = true;
-  joinBtn.textContent = 'Joining…';
-  await trysteroReady;
-  if (!trystero) return;   // the load error is already on screen
-
-  const config = { appId: APP_ID };
-  if (passInput.value) config.password = passInput.value;
-  if (TURN_SERVERS.length) config.turnConfig = TURN_SERVERS;
-
-  try {
-    room = trystero.joinRoom(config, roomName, { onJoinError: handleJoinError });
-  } catch (err) {
-    console.error(err);
-    joinBtn.disabled = false;
-    joinBtn.textContent = 'Join room';
-    return showJoinError("Couldn't join that room: " + err.message);
-  }
-
-  save('chat-name', myName);
-  joinedAt = Date.now();
-  usingPassword = Boolean(config.password);
-  setUpActions();
-  setUpPeerEvents();
-  showChat();
-});
-
-function showJoinError(text, field) {
-  joinError.textContent = text;
-  if (field) field.focus();
-}
-
-function showChat() {
-  joinView.hidden = true;
-  chatView.hidden = false;
-  $('roomTitle').textContent = roomName;
-  document.title = roomName + ' · P2P Class Chat';
-  history.replaceState(null, '', '?room=' + encodeURIComponent(roomName));
-
-  addNotice(`You joined ${roomName}. Send the invite link to anyone you want in here.`);
-  renderPeople();
-  updateStatus();
-  setInterval(updateStatus, 2000);
-  msgInput.focus();
-}
-
-
-// ---------- Talking to other browsers ----------
-
-// An action is a named channel. Whatever one browser sends on "chat"
-// arrives in chatAction.onMessage on everyone else's.
-function setUpActions() {
-  helloAction = room.makeAction('hello');      // "my name is ..."
-  chatAction = room.makeAction('chat');        // one new message
-  backlogAction = room.makeAction('backlog');  // recent messages, for people who join late
-
-  helloAction.onMessage = (data, { peerId }) => {
-    const name = cleanName(data && data.name);
-    if (!name) return;
-    const isNew = !peers[peerId];
-    peers[peerId] = name;
-    if (isNew) addNotice(`${name} joined`);
-    renderPeople();
-    updateStatus();
-  };
-
-  chatAction.onMessage = (data, { peerId }) => {
-    const msg = cleanMessage(data);
-    if (!msg) return;
-    msg.from = peerId;   // trust the connection over what the message claims
-    if (insertItem(msg)) render();
-  };
-
-  backlogAction.onMessage = list => {
-    if (!Array.isArray(list)) return;
-    let added = false;
-    for (const raw of list.slice(-HISTORY_LIMIT)) {
-      const msg = cleanMessage(raw);
-      if (msg && insertItem(msg, true)) added = true;
-    }
-    if (added) render();
-  };
-}
-
-// onPeerJoin fires once the direct connection is open, so from here on
-// nothing goes through the relays.
-function setUpPeerEvents() {
-  room.onPeerJoin = peerId => {
-    if (!(peerId in peers)) peers[peerId] = null;
-    helloAction.send({ name: myName }, { target: peerId }).catch(console.warn);
-
-    const recent = items.filter(item => item.type === 'chat').slice(-HISTORY_LIMIT);
-    if (recent.length) backlogAction.send(recent, { target: peerId }).catch(console.warn);
-    updateStatus();
-  };
-
-  room.onPeerLeave = peerId => {
-    const name = peers[peerId];
-    delete peers[peerId];
-    if (name) addNotice(`${name} left`);
-    renderPeople();
-    updateStatus();
-  };
-}
-
-// Without this, a wrong password or a blocked network looks exactly
-// like an empty room.
-function handleJoinError({ error }) {
-  const kind = /password/i.test(error) ? 'password' : 'network';
-  if (reportedErrors.has(kind)) return;   // Trystero retries, so this fires a lot
-  reportedErrors.add(kind);
-  console.warn('Trystero:', error);
-
-  addNotice(kind === 'password'
-    ? "Someone tried to connect, but their password doesn't match yours. Everyone in the room needs the same password."
-    : "Couldn't connect to someone in this room. One of your networks is probably blocking direct connections (common on mobile data and college or office Wi-Fi). Try being on the same Wi-Fi.",
-    'error');
-}
-
-sendForm.addEventListener('submit', event => {
-  event.preventDefault();
-  const text = msgInput.value.trim();
-  if (!text) return;
-
-  const msg = {
-    type: 'chat',
-    id: `${trystero.selfId}-${Date.now()}-${sentCount++}`,
-    from: trystero.selfId,
-    name: myName,
-    text,
-    time: Date.now(),
-  };
-  insertItem(msg);
-  render(true);
-  chatAction.send(msg).catch(console.warn);
-  msgInput.value = '';
-
-  if (peerCount() === 0 && !warnedAlone) {
-    warnedAlone = true;
-    addNotice("No one else is here yet. Anyone who joins while you're still in the room will get your messages.");
-  }
-});
-
-$('copyLinkBtn').addEventListener('click', async event => {
-  const button = event.currentTarget;
-  const link = inviteLink();
-  try {
-    await navigator.clipboard.writeText(link);
-    button.textContent = 'Link copied';
-    setTimeout(() => { button.textContent = 'Invite link'; }, 1500);
-  } catch {
-    prompt('Copy this invite link:', link);
-  }
-});
-
-$('leaveBtn').addEventListener('click', async () => {
-  await leaveRoom();
-  location.href = inviteLink();   // back to the join screen, room name kept
-});
-
-// Let the others know right away when the tab closes.
-window.addEventListener('pagehide', leaveRoom);
-
-async function leaveRoom() {
-  if (!room) return;
-  const leaving = room;
-  room = null;
-  try { await leaving.leave(); } catch (err) { console.warn(err); }
-}
-
-
-// ---------- Drawing the screen ----------
-
-// Live messages go at the bottom. Backlog from other people can be older
-// than what's already on screen, so it gets slotted in by time.
-function insertItem(item, byTime = false) {
-  if (item.type === 'chat') {
-    if (seenIds.has(item.id)) return false;
-    seenIds.add(item.id);
-  }
-  let i = items.length;
-  if (byTime) while (i > 0 && items[i - 1].time > item.time) i--;
-  items.splice(i, 0, item);
-  if (items.length > MAX_ITEMS) items.splice(0, items.length - MAX_ITEMS);
+/* ---------- messages: dedupe (4), order (3), persist (2), history (1) ---------- */
+function addMsg(m) {
+  if (seen.has(m.id)) return false;                      // Problem 4: unique id drops duplicates
+  seen.add(m.id);
+  clock = Math.max(clock, m.t || 0);                     // Problem 3: Lamport clock
+  msgs.push(m);
+  msgs.sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1));
+  store.set('cr:msgs:' + room, msgs.slice(-300));        // Problem 2: survives refresh
+  render();
   return true;
 }
+function mkMsg(extra) { clock++; return { id: uid(), t: clock, from: me.uid, name: me.name, ts: Date.now(), ...extra }; }
+function broadcast(data) { conns.forEach(c => c.open && c.send(data)); }
 
-function addNotice(text, tone) {
-  insertItem({ type: 'notice', text, tone, time: Date.now() });
-  render();
+function sendText() {
+  const v = $('#text').value.trim(); if (!v) return;
+  $('#text').value = '';
+  const m = mkMsg({ text: v }); addMsg(m); broadcast({ type: 'msg', m });
 }
 
-function render(scrollToEnd = false) {
-  const nearBottom = messagesBox.scrollHeight - messagesBox.scrollTop - messagesBox.clientHeight < 80;
-  const oldScroll = messagesBox.scrollTop;
+/* ---------- connections ---------- */
+function setStatus(t, cls) { const s = $('#status'); s.textContent = t; s.className = 'status ' + (cls || ''); }
+function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.remove('hidden'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.add('hidden'), 3500); }
 
-  const rows = document.createDocumentFragment();
-  let prev = null;
-  for (const item of items) {
-    rows.appendChild(item.type === 'chat' ? messageRow(item, prev) : noticeRow(item));
-    prev = item;
-  }
-  messagesBox.replaceChildren(rows);
-
-  // Don't yank the view down if someone is scrolled up reading.
-  messagesBox.scrollTop = scrollToEnd || nearBottom ? messagesBox.scrollHeight : oldScroll;
+function start() {
+  setStatus('connecting');
+  // Everyone first tries to own the room id. The first device gets it; others join it.
+  peer = new Peer(PREFIX + room, { config: ICE });
+  peer.on('open', () => setStatus('online', 'ok'));
+  peer.on('connection', c => setupConn(c, true));
+  peer.on('disconnected', () => { setStatus('reconnecting'); try { peer.reconnect(); } catch {} });
+  peer.on('error', e => {
+    if (e.type === 'unavailable-id') { peer.destroy(); joinAsGuest(); }
+    else if (e.type !== 'peer-unavailable') setStatus('error: ' + e.type, 'err');
+  });
 }
-
-function messageRow(msg, prev) {
-  const sameSender = prev && prev.type === 'chat' && prev.from === msg.from
-    && msg.time - prev.time < GROUP_WINDOW;
-  const time = new Date(msg.time);
-  const row = el('div', sameSender ? 'msg cont' : 'msg');
-
-  if (sameSender) {
-    row.appendChild(el('span', 'stamp', timeFormat.format(time)));
-    row.appendChild(el('div', 'text', msg.text));
-    return row;
-  }
-
-  const avatar = el('div', 'avatar', initials(msg.name));
-  avatar.style.background = colorFor(msg.name);
-
-  const stamp = el('time', null, timeFormat.format(time));
-  stamp.dateTime = time.toISOString();
-  stamp.title = time.toLocaleString();
-
-  const meta = el('div', 'meta');
-  meta.append(el('span', 'name', msg.name), stamp);
-
-  const body = el('div');
-  body.append(meta, el('div', 'text', msg.text));
-
-  row.append(avatar, body);
-  return row;
+function joinAsGuest() {
+  peer = new Peer({ config: ICE });
+  peer.on('open', () => { setStatus('online', 'ok'); connectTo(PREFIX + room); });
+  peer.on('connection', c => setupConn(c, true));
+  peer.on('disconnected', () => { setStatus('reconnecting'); try { peer.reconnect(); } catch {} });
+  peer.on('error', e => { if (e.type !== 'peer-unavailable') setStatus('error: ' + e.type, 'err'); });
 }
-
-function noticeRow(item) {
-  return el('div', item.tone === 'error' ? 'notice error' : 'notice', item.text);
+function connectTo(id) {
+  if (!id || id === peer.id || conns.has(id)) return;
+  setupConn(peer.connect(id, { reliable: true }), false);
 }
-
-function renderPeople() {
-  const me = el('li', null, myName + ' ');
-  me.appendChild(el('span', 'you', '(you)'));
-
-  const others = onlineNames().map(name => el('li', null, name));
-  peopleList.replaceChildren(me, ...others);
-  peopleCount.textContent = others.length + 1;
+function setupConn(c, isIncoming) {
+  c.on('open', () => {
+    if (conns.has(c.peer)) { c.close(); return; }
+    conns.set(c.peer, c); renderPeers();
+    c.send({ type: 'hello', name: me.name });
+    if (isIncoming) c.send({ type: 'peers', list: [...conns.keys()].filter(k => k !== c.peer) }); // mesh discovery
+    c.send({ type: 'sync', msgs: msgs.slice(-300) });    // Problem 1: late joiners get history
+  });
+  c.on('data', d => onData(c, d));
+  c.on('close', () => { conns.delete(c.peer); renderPeers(); });
+  c.on('error', () => { conns.delete(c.peer); renderPeers(); });
 }
-
-function updateStatus() {
-  if (!room) return;
-  const names = onlineNames();
-  const waiting = peerCount() - names.length;   // connected but haven't said their name yet
-  let text, warn = false;
-
-  if (names.length === 1) text = `You and ${names[0]}`;
-  else if (names.length > 1 && names.length <= 3) text = `You, ${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
-  else if (names.length > 3) text = `You and ${names.length} others`;
-  else if (waiting > 0) text = 'Someone is connecting…';
-  // A password mismatch is often only reported on the other person's side.
-  else if (openRelayCount() > 0 && usingPassword && Date.now() - joinedAt > 10000) {
-    text = "Waiting for others. If they're already here, check you all typed the same password.";
-  }
-  else if (openRelayCount() > 0) text = 'Waiting for others to join';
-  else if (Date.now() - joinedAt < 15000) text = 'Connecting…';
-  else {
-    text = "Can't reach the relay servers. Your network may be blocking them.";
-    warn = true;
-  }
-
-  statusText.textContent = text;
-  statusText.title = text;
-  statusText.classList.toggle('warn', warn);
-}
-
-
-// ---------- Small helpers ----------
-
-function peerCount() {
-  return Object.keys(peers).length;
-}
-
-function onlineNames() {
-  return Object.values(peers).filter(Boolean).sort((a, b) => a.localeCompare(b));
-}
-
-function openRelayCount() {
-  try {
-    return Object.values(trystero.getRelaySockets()).filter(ws => ws && ws.readyState === 1).length;
-  } catch {
-    return 1;   // can't tell, so don't show a scary warning
+function onData(c, d) {
+  if (!d || !d.type) return;
+  if (d.type === 'hello') { c.pname = d.name; renderPeers(); }
+  else if (d.type === 'peers') d.list.forEach(connectTo);
+  else if (d.type === 'sync') (d.msgs || []).forEach(addMsg);
+  else if (d.type === 'msg') addMsg(d.m);
+  else if (d.type === 'file-start') incoming[d.fid] = incoming[d.fid] || { parts: [], got: 0, total: d.total, mime: d.mime };
+  else if (d.type === 'file-chunk') {
+    const f = incoming[d.fid]; if (!f || f.parts[d.i]) return;   // ignore duplicate chunks
+    f.parts[d.i] = d.data; f.got++; files[d.fid] = { pct: Math.round(f.got / f.total * 100) };
+    if (f.got === f.total) { files[d.fid] = { url: URL.createObjectURL(new Blob(f.parts, { type: f.mime })) }; delete incoming[d.fid]; }
+    render();
   }
 }
 
-function inviteLink() {
-  return location.href.split(/[?#]/)[0] + '?room=' + encodeURIComponent(roomName);
+/* ---------- Problem 6: big files are sent in 16 KB chunks with back-pressure, size capped ---------- */
+async function sendFile(file) {
+  if (!file) return;
+  if (file.size > MAX_FILE) return toast('File is over 20 MB. Pick a smaller one.');
+  if (!conns.size) return toast('Nobody else is in the room yet.');
+  const fid = uid(), total = Math.max(1, Math.ceil(file.size / CHUNK));
+  const m = mkMsg({ fname: file.name, size: file.size, fid }); addMsg(m);
+  files[fid] = { url: URL.createObjectURL(file) }; render();
+  broadcast({ type: 'msg', m });
+  broadcast({ type: 'file-start', fid, total, mime: file.type });
+  for (let i = 0; i < total; i++) {
+    const data = await file.slice(i * CHUNK, (i + 1) * CHUNK).arrayBuffer();
+    for (const c of conns.values()) {
+      if (!c.open) continue;
+      while (c.dataChannel && c.dataChannel.bufferedAmount > 1e6) await new Promise(r => setTimeout(r, 40));
+      c.send({ type: 'file-chunk', fid, i, data });
+    }
+  }
 }
 
-// Data from other browsers can be anything, so check it before using it.
-function cleanName(value) {
-  return typeof value === 'string' ? value.trim().slice(0, 30) : '';
-}
+/* ---------- UI ---------- */
+const esc = (t, tag = 'span') => { const e = document.createElement(tag); e.textContent = t; return e; };
+const hue = id => [...id].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
+const kb = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.ceil(n / 1024) + ' KB';
 
-function cleanMessage(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const text = typeof raw.text === 'string' ? raw.text.slice(0, 2000) : '';
-  const id = typeof raw.id === 'string' ? raw.id.slice(0, 120) : '';
-  if (!text.trim() || !id) return null;
-  return {
-    type: 'chat',
-    id,
-    text,
-    from: typeof raw.from === 'string' ? raw.from : '',
-    name: cleanName(raw.name) || 'Unknown',
-    time: Number.isFinite(raw.time) ? raw.time : Date.now(),
-  };
+function render() {
+  const list = $('#list'), atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+  list.replaceChildren(...msgs.map(m => {
+    const li = document.createElement('li'); li.className = 'msg' + (m.from === me.uid ? ' mine' : '');
+    const who = esc(m.name || 'Anon'); who.className = 'who'; who.style.color = `hsl(${hue(m.from)} 55% 40%)`;
+    const t = document.createElement('time'); t.textContent = new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const head = document.createElement('div'); head.append(who, t); li.append(head);
+    if (m.fid) {
+      const f = files[m.fid], line = document.createElement('div');
+      if (f && f.url) { const a = document.createElement('a'); a.href = f.url; a.download = m.fname; a.textContent = `${m.fname} (${kb(m.size)})`; line.append(a); }
+      else if (f) { line.append(`${m.fname}: receiving ${f.pct}%`); const b = document.createElement('div'); b.className = 'bar'; b.innerHTML = `<i style="width:${f.pct}%"></i>`; line.append(b); }
+      else line.append(`${m.fname} (${kb(m.size)}): file was shared before you joined`);
+      li.append(line);
+    } else li.append(esc(m.text, 'div'));
+    return li;
+  }));
+  if (atEnd) list.scrollTop = list.scrollHeight;
 }
+function renderPeers() {
+  const names = [...conns.values()].map(c => c.pname || 'someone');
+  $('#peers').textContent = names.length ? `Connected directly to: ${names.join(', ')}` : 'Waiting for friends. Tap Invite to share the link.';
+}
+function enter(name, code) {
+  me.name = name; room = code; store.set('cr:session', { name, code });
+  msgs = []; seen = new Set(); store.get('cr:msgs:' + room, []).forEach(addMsg);
+  $('#join').classList.add('hidden'); $('#room').classList.remove('hidden');
+  $('#roomName').textContent = '#' + room; renderPeers(); render(); start();
+}
+function leave() { try { peer.destroy(); } catch {} conns.clear(); localStorage.removeItem('cr:session'); location.search = ''; }
 
-function initials(name) {
-  const words = name.split(/\s+/).filter(Boolean).slice(0, 2);
-  return words.map(word => [...word][0]).join('').toUpperCase() || '?';
-}
-
-function colorFor(name) {
-  let hash = 0;
-  for (const ch of name) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
-  return AVATAR_COLORS[hash % AVATAR_COLORS.length];
-}
-
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text != null) node.textContent = text;
-  return node;
-}
-
-// localStorage can throw in private windows or with storage blocked.
-function load(key) {
-  try { return localStorage.getItem(key) || ''; } catch { return ''; }
-}
-
-function save(key, value) {
-  try { localStorage.setItem(key, value); } catch { /* not important */ }
-}
+$('#go').onclick = () => {
+  const n = $('#name').value.trim(), c = $('#code').value.trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+  if (!n || !c) return toast('Enter your name and a room code (letters, numbers, dashes).');
+  enter(n, c);
+};
+$('#send').onclick = sendText;
+$('#text').onkeydown = e => { if (e.key === 'Enter') sendText(); };
+$('#attach').onclick = () => $('#file').click();
+$('#file').onchange = e => { sendFile(e.target.files[0]); e.target.value = ''; };
+$('#leave').onclick = leave;
+$('#share').onclick = async () => {
+  const url = location.origin + location.pathname + '?room=' + room;
+  try { if (navigator.share) await navigator.share({ title: 'CampusRoom', url }); else { await navigator.clipboard.writeText(url); toast('Invite link copied'); } } catch {}
+};
+const s = store.get('cr:session', null), q = new URLSearchParams(location.search).get('room');
+$('#name').value = (s && s.name) || ''; $('#code').value = q || (s && s.code) || '';
+if (s && s.name && (!q || q === s.code)) enter(s.name, s.code);   // Problem 2: auto-rejoin after refresh
