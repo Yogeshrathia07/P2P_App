@@ -1,72 +1,60 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>P2P Class Chat</title>
-  <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css">
-  <script src="app.js" defer></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conva – peer-to-peer chat</title>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div class="blobs" aria-hidden="true"><i></i><i></i><i></i></div>
+<header>
+ <span class="logo"><i>c</i>conva</span>
+ <div class="searchbox"><input id="search" type="search" placeholder="Search messages" aria-label="Search messages" autocomplete="off"></div>
+ <span id="me"></span>
+</header>
 
-<!-- Join screen -->
-<div id="joinView">
-  <div class="topbar">
-    <span class="brand">P2P Class Chat</span>
+<section id="join">
+ <h1>Join the <em>room</em></h1>
+ <p>Chat live with friends. Messages go straight between your devices, with no server in the middle.</p>
+ <input id="name" placeholder="Display name" maxlength="20" autocomplete="off">
+ <div class="row"><input id="code" placeholder="Room code" maxlength="12" autocomplete="off"><button id="go">Join</button></div>
+ <div class="row"><button id="new" class="ghost" style="width:100%">Create a new room</button></div>
+</section>
+
+<section id="chat">
+ <nav id="side" aria-label="Chatters">
+  <h3>CHATTERS</h3>
+  <div id="people"></div>
+ </nav>
+
+ <div id="main">
+  <div id="player">
+   <div class="overlay top"><span class="live">LIVE</span><span class="viewers"><b id="viewers">1</b> watching</span></div>
+   <div id="roomName"></div>
+   <div class="overlay bottom"><span id="status"></span></div>
   </div>
+  <div id="info">
+   <div id="avatar">C</div>
+   <div class="meta">
+    <h2>Open chat room</h2>
+    <div class="tags"><span class="t1">P2P</span><span class="t2">WebRTC</span><span class="t3">No server</span><span class="t4">Live</span></div>
+   </div>
+   <div class="actions"><button id="copy">Copy invite link</button><button id="leave" class="ghost">Leave</button></div>
+  </div>
+ </div>
 
-  <main class="join">
-    <h1>Join a room</h1>
-    <p class="lead">Anyone who enters the same room name can chat with you. Messages go straight between browsers and aren't saved anywhere.</p>
-
-    <form id="joinForm" novalidate>
-      <label for="nameInput">Your name</label>
-      <input id="nameInput" maxlength="30" autocomplete="nickname" placeholder="e.g. Yogesh">
-
-      <label for="roomInput">Room name</label>
-      <input id="roomInput" maxlength="60" autocomplete="off" spellcheck="false" placeholder="e.g. frontend">
-
-      <label for="passInput">Password <span class="optional">(optional)</span></label>
-      <input id="passInput" type="password" autocomplete="off">
-      <p class="hint">If you set one, everyone in the room has to type the same password.</p>
-
-      <button type="submit" class="primary" id="joinBtn">Join room</button>
-      <p class="error" id="joinError" role="alert"></p>
-    </form>
-
-    <p class="footnote">Trying it on your own? Open this page in two tabs and join the same room.</p>
-  </main>
-</div>
-
-<!-- Chat screen -->
-<div id="chatView" hidden>
-  <aside class="sidebar">
-    <div class="brand-bar">
-      <span class="brand">P2P Class Chat</span>
-    </div>
-    <h2>Online <span id="peopleCount">1</span></h2>
-    <ul id="peopleList"></ul>
-  </aside>
-
-  <section class="main">
-    <header>
-      <div class="room-info">
-        <strong id="roomTitle"></strong>
-        <span id="status"></span>
-      </div>
-      <button type="button" id="copyLinkBtn">Invite link</button>
-      <button type="button" id="leaveBtn">Leave</button>
-    </header>
-
-    <div id="messages" role="log" aria-live="polite"></div>
-
-    <form id="sendForm" class="composer">
-      <input id="msgInput" maxlength="2000" autocomplete="off" placeholder="Write a message" aria-label="Message">
-      <button type="submit" class="primary">Send</button>
-    </form>
-  </section>
-</div>
-
+ <aside>
+  <h2>STREAM CHAT</h2>
+  <div id="log" aria-live="polite"></div>
+  <form id="form">
+   <div id="emotes" hidden></div>
+   <input id="text" placeholder="Send a message" maxlength="500" autocomplete="off">
+   <div class="bar"><button type="button" id="emoteBtn" class="ghost" aria-label="Emotes">😀</button><button>Chat</button></div>
+  </form>
+ </aside>
+</section>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
